@@ -19,15 +19,13 @@ category: engineering
 draft: false
 ---
 
-Your coding agent asks which tests to run just as you're heading out for lunch. You close the terminal on your workstation. Later, you open your laptop, SSH back in and type the answer at the prompt you left behind.
+Your coding agent is waiting for you to tell it which tests to run. You'd like to close the terminal on your workstation and answer from your laptop after lunch. If you SSH into the workstation, you'll get a new shell. How do you get back to the one with the agent in it?
 
-Keeping a process running in the background only gets you halfway there. You still need somewhere to type your answer.
+If you started the agent inside tmux, you can attach to the same session over SSH. The tmux server keeps the agent's terminal open on the workstation while you're away. Terminal multiplexers like GNU Screen and Zellij work on the same principle.
 
-A terminal multiplexer like tmux, GNU Screen or Zellij gives the agent its own terminal on the workstation. A background process, the tmux server, keeps that terminal open. You can connect to it from a different window or even a different machine. And because the server can look after several terminals at once, you can keep a shell open beside the agent and use both through one connection.
+We'll put a shell next to the agent and use it to print the time thirty seconds after we run a command. That gives us time to close the window and see whether the output makes it back to the laptop.
 
-Let's try that. We'll leave the agent waiting on the right and run a command on the left that prints the time after we close the window. When we reconnect, we should see both the question and the timestamp.
-
-## Which terminal does the agent use?
+## The terminal inside tmux
 
 Open a terminal on your workstation, outside tmux, and run `tty` in your project directory. You can do the whole thing on one machine if you don't have a second one handy.
 
@@ -36,7 +34,7 @@ $ tty
 /dev/pts/3
 ```
 
-The number will vary. On macOS you might see something like `/dev/ttys003`. Keep track of yours as we go.
+Note the path so you can compare it with the next one. On macOS it might look like `/dev/ttys003`.
 
 That path names the end of a [pseudo-terminal](https://man7.org/linux/man-pages/man7/pty.7.html) (PTY) that your shell uses. Your terminal app holds the other end, called the master. When you typed `tty`, the app wrote those letters to the master. It read the result back through the same end and drew it on your screen.
 
@@ -56,9 +54,9 @@ $ tty
 /dev/pts/4
 ```
 
-It may look like the same prompt with a status bar underneath. But `tty` just gave us a different name. We're in a new shell, on a terminal that tmux opened for us. The original shell is still waiting for the `tmux` command to finish.
+The prompt might look familiar, but `tty` now prints `/dev/pts/4`. You're in a new shell. The original shell is still waiting for the `tmux` command to finish.
 
-That command started a tmux client. The client asked the server to create a [session](https://github.com/tmux/tmux/wiki/Getting-Started#terminology) named `agent` and attached to it. At this point the session has one tmux window with one pane, the rectangle above the status bar where you ran `tty`.
+The `tmux` client asked the server to create a [session](https://github.com/tmux/tmux/wiki/Getting-Started#terminology) named `agent` and attached to it. At this point the session has one tmux window with one pane, the rectangle above the status bar where you ran `tty`.
 
 Press `Ctrl-b`, release both keys, then press `%`. With the default tmux shortcuts, `Ctrl-b` tells tmux to handle the next key, and `%` splits the window into two panes side by side. Run `tty` in the new pane on the right. In the diagram it prints `/dev/pts/5`.
 
@@ -76,7 +74,7 @@ Start your coding agent in the right pane and tell it, “Ask me which test comm
 
 We want to run `sleep 30 && date` in the shell. If you start typing now, the agent will get the command. Press `Ctrl-b`, then Left Arrow to make the shell pane active.
 
-You can see how tmux handles input by typing a lowercase `x` at the shell prompt. Leave it there for a second. The arrow and the `x` both came in through `/dev/pts/3`. The server took the arrow after `Ctrl-b` as a request to switch panes. It sent the plain `x` through the master of `/dev/pts/4` to the shell.
+Type a lowercase `x` at the shell prompt without pressing Enter. The arrow and the `x` both came in through `/dev/pts/3`. The server took the arrow after `Ctrl-b` as a request to switch panes. It sent the plain `x` through the master of `/dev/pts/4` to the shell.
 
 <figure>
 
@@ -84,7 +82,7 @@ You can see how tmux handles input by typing a lowercase `x` at the shell prompt
 
 <figcaption>Follow the top row from left to right, then the bottom row from right to left. The letter crosses the pane PTY twice, once as input to Bash and once as output to tmux.</figcaption>
 </figure>
-There's a return trip in that picture. tmux [turns off echo](https://github.com/tmux/tmux/blob/master/tty.c) on the outer terminal, so typing `x` doesn't automatically put an `x` on the screen. At a Bash prompt, [Readline](https://tiswww.case.edu/php/chet/readline/readline.html#Terminal-Management) adds the letter to the command you're editing and writes it back to the pane terminal. The server reads that output and draws the letter on the left. The agent's question stays put on the right.
+tmux [turns off echo](https://github.com/tmux/tmux/blob/master/tty.c) on the outer terminal, so typing `x` doesn't automatically put an `x` on the screen. At a Bash prompt, [Readline](https://tiswww.case.edu/php/chet/readline/readline.html#Terminal-Management) adds the letter to the command you're editing and writes it back to the pane terminal. The server reads that output and draws the letter on the left. The agent's question stays put on the right.
 
 Erase the `x` with Backspace, then run this in the same pane.
 
@@ -109,11 +107,11 @@ The `tmux ls` output should show `agent` with one window. Both panes are in it. 
 
 The [new client](https://github.com/tmux/tmux/blob/master/client.c) connects to that server over a local socket and passes it a handle to the terminal you're using now. Over SSH, that's the terminal the workstation gave you when you logged in. The server can read your keystrokes and draw on this new outer terminal while the programs inside the split carry on using the same two PTYs.
 
-Look for the timestamp on the left and the question on the right. Run `tty` on the left again. Still `/dev/pts/4`.
+Look for the timestamp on the left and the question on the right. Run `tty` on the left again and compare it with the path you got before closing the window. In our example it's still `/dev/pts/4`.
 
 ## How tmux redraws the split
 
-The timestamp arrived while you were away. The agent might have been completely silent since before you closed the window. If tmux started forwarding output when you reconnected, you'd see neither line.
+Your new terminal opened after `date` finished, and the agent hasn't had any reason to print its question again. Both lines came from tmux's copy of the screen.
 
 The server acts as a [terminal emulator](https://man.openbsd.org/tmux.1#DESCRIPTION) for each pane. It keeps a grid of character cells in memory, along with their styling and the cursor position. When `date` printed the timestamp, tmux filled in part of a row in the left grid. The shell wrote its prompt on the next row. Meanwhile, the right grid still held the question.
 
@@ -131,7 +129,7 @@ The same grids let tmux keep the two programs out of each other's way while you'
 
 ## What survives an SSH disconnect?
 
-If the connection drops halfway through the tests, you lose the login terminal once SSH detects the disconnect. That's the outer terminal again. The server on the workstation can still read the test output from `/dev/pts/5`.
+If the connection drops halfway through the tests, you lose the login terminal once SSH detects the disconnect. The server on the workstation can still read the test output from `/dev/pts/5`.
 
 <figure>
 
@@ -139,7 +137,7 @@ If the connection drops halfway through the tests, you lose the login terminal o
 
 <figcaption>The old login is crossed out at the top. The new client below gives the same tmux server access to a fresh login terminal. Both pane terminals stay on the workstation.</figcaption>
 </figure>
-This only works while the workstation and tmux server stay up. A reboot ends the session.
+Rebooting the workstation would stop the tmux server and end the session.
 
 While you're away, tmux keeps lines that scroll off the top of each pane's main screen, up to its `history-limit`. If the agent rewrites a progress counter in place, each update replaces the previous one in the grid. A test result printed on its own line can stay in the pane's scrollback long after it disappears from view.
 

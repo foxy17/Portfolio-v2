@@ -1,8 +1,8 @@
 ---
 title: How AI Agents Remember
 description: >-
-  AI agent memory explained: the write/read/forget model, working vs episodic vs
-  semantic memory, vectors vs temporal graphs, pgvector, and how to evaluate it.
+  How a coding agent carries a preference from one session to the next, what
+  it saves on disk, and why it sometimes remembers the wrong thing.
 pubDate: 2026-06-07
 heroImage: ../../assets/blog/how-ai-agents-remember/heroImage.png
 ogImage: /og/how-ai-agents-remember/ogImage.png
@@ -12,136 +12,63 @@ tags:
   - agent-memory
   - llm
   - memory
-  - rag
-  - vector-database
-  - pgvector
-  - knowledge-graph
+  - claude-code
   - context-engineering
 category: engineering
 draft: false
 ---
-“What did the person who reviewed my PR last month suggest about auth?”
 
-I like this question as a test for agent memory. You haven't given the agent a PR number, a reviewer's name or a single word from the comment you're looking for. And if you use GitHub, the answer might already be sitting in a database you have access to.
+Say I'm fixing a typo on this blog. I've got the post open in my browser, I can already see the fix, and now the agent wants to run `yarn dev` to check its work.
 
-Most AI memory tutorials would have you set up a vector database by now. I'd start by figuring out how I'd find that comment myself.
+This blog shares a repo with my portfolio. Running that command from the root would start both apps. I've already got the one I need running, so I tell the agent to leave it alone.
 
-## Find the review first
+I'd be annoyed if I came back tomorrow and the agent assumed the server was still running because I'd said so yesterday. But if I'd told it “For this repo, always ask me before you start a dev server,” I'd be equally annoyed if I had to say it again.
 
-I'd look through the PRs I opened last month, find the one I meant and read the review. If I had three PRs about auth, I'd probably need to give the agent another clue.
+The agent can read `package.json` to find the right command and use the shell to check whether Astro is running. If I wrote my preference in a GitHub issue, it could even look it up through an MCP server. But I only mentioned it in the terminal yesterday, and today I'm starting a fresh chat.
 
-Say we've narrowed it down to PR #412. Priya reviewed it. We need her comments on that particular PR. Searching everything Priya has ever written about auth could turn up a perfectly good suggestion she made on somebody else's code.
+## Where yesterday's instructions go
 
-```text
-PR #412  ── reviewed by ──> Priya
-PR #412  ── has comment ──> Comment 88
-Comment 88 ── written by ──> Priya
-Comment 88 ── about ───────> Auth
+During yesterday's chat, the CLI could include my correction in the conversation it sent to the model. That's part of its **working memory**. If I start a new chat without the old messages, the CLI needs to get the preference from somewhere else.
+
+Take Claude Code. I can write a line in the project's `CLAUDE.md`. If it's a personal preference that nobody else on the project shares, I can keep it in `CLAUDE.local.md` and add that file to `.gitignore`.
+
+```md
+Ask me before starting a dev server in this repo.
 ```
 
-![A hand-drawn split image: on the left a loose cloud of dots labeled similarity, on the right named boxes joined by labeled arrows showing a multi-hop path](../../assets/blog/how-ai-agents-remember/mem-vectors-vs-graph.png)
+With [auto memory](https://code.claude.com/docs/en/memory) enabled, Claude can also write notes for itself. By default, you'll find them under `~/.claude/projects/<project>/memory/`. Run `/memory` in Claude Code to inspect the files.
 
-You can follow those links with API calls or SQL joins if your app already stores the review data. A graph makes the connections explicit, which helps when you have lots of different paths to follow. You still have to work out whether “Priya” and “Priya S” are the same person.
+Claude Code loads the beginning of `MEMORY.md` when a session starts, up to 200 lines or 25 KB, whichever comes first. It can read individual topic files as it needs them. So a note can be sitting on disk, perfectly intact, and the model might never see it on the turn when it decides to run `yarn dev`.
 
-This is why I agree with [Rod Johnson](https://medium.com/embabel/agent-memory-is-not-a-greenfield-problem-ground-it-in-your-existing-data-9272cabe1561) about starting with the data you already have. If Priya edits her comment, a separate copy in your memory store is now out of date unless you keep the two in sync.
+If Claude starts the server without asking, I'd check whether it saved my preference under this project and whether it read the file before running the command.
 
-![A hand-drawn contrast: one tidy database feeding the agent, versus an app database and a separate vector copy drifting apart, with a crossed-out stale row](../../assets/blog/how-ai-agents-remember/mem-one-source-of-truth.png)
+## What gets lost in a summary
 
-So far the agent could answer a question about last month even if today was the first time you'd ever used it. It looked up something GitHub remembered for you.
+Imagine opening the memory file and finding “the user doesn't want dev servers.” I use one every time I work on the blog. I just didn't need a second one.
 
-## What does the agent need to remember itself?
-
-Suppose you've also told the agent you prefer TypeScript and dislike default exports. Where would it look that up next week?
-
-If you told it in a chat, your app needs to carry that information from one model call to the next. It can include the old conversation in the prompt, save the preference separately or give the model a tool to look it up. A row in a database does you no good if the agent never reads it.
-
-[CoALA](https://arxiv.org/abs/2309.02427) gives us names for the different kinds of memory at work here. The conversation where you mentioned default exports is an **episode**. The preference you take away from it is **semantic memory**. You can remember the preference long after you've forgotten which conversation it came from.
-
-The instructions the agent follows when it reviews code are part of its **procedural memory**. The question, instructions and review comments it has in front of it right now make up its **working memory**.
-
-I'd keep the current goal in working memory on every turn. I'd fetch Priya's review when you ask about it. [MemGPT](https://arxiv.org/abs/2310.08560) calls these two places core and archival memory. You can make the same choice in a much smaller app when you decide which rows to put in the prompt.
-
-## What happens when you change your mind?
-
-For a handful of preferences, you can get pretty far with one Postgres table. The first bug I'd test for is what happens when you tell the agent you've changed your mind about default exports.
-
-If you append every preference and read back the last 20, you can end up sending both versions to the model. If you overwrite the old row, you've lost the ability to explain why the agent made a different choice last month.
-
-I like [Nick Lawson's](https://towardsdatascience.com/a-practical-guide-to-memory-for-autonomous-llm-agents/) three jobs for a memory system here. You decide what to write, what to read and what to forget.
+[CoALA](https://arxiv.org/abs/2309.02427) uses the term **episodic memory** for a record of what happened. Keeping the conversation gives you that record. A fact you take away from it, like my preference for being asked first, is **semantic memory**. The steps an agent follows to preview a post are part of its **procedural memory**.
 
 ![A hand-drawn cycle showing the three jobs of agent memory: write, read, and forget, looping into each other](../../assets/blog/how-ai-agents-remember/mem-three-jobs.png)
 
-Keep each preference in its own row so changing your mind about exports leaves TypeScript alone.
+Say I get tired of approving this every time and tell it, “You can start Astro yourself from now on. Just ask before you start the whole repo.”
 
-```sql
-CREATE TABLE agent_memory (
-  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  user_id bigint NOT NULL,
-  preference_key text NOT NULL,
-  fact text NOT NULL,
-  source text NOT NULL,
-  valid_from timestamptz NOT NULL,
-  valid_until timestamptz,
-  CHECK (valid_until IS NULL OR valid_until > valid_from)
-);
+If the agent appends that to the earlier instruction, the next session gets both. One says to ask before starting any server. The other says Astro is fine. Now the model has to work out which line I meant.
 
-CREATE UNIQUE INDEX one_current_preference
-ON agent_memory (user_id, preference_key)
-WHERE valid_until IS NULL;
+For a file I maintain myself, I'd replace the old line.
+
+```md
+For a blog preview, check whether Astro is running. If it isn't, you
+can run yarn dev in apps/blog. Ask before running yarn dev at the repo root.
 ```
 
-Give each preference a stable key, say `default_exports`, and record where it came from. For changes that arrive in order, process one update at a time per user and key. In a single transaction, set the old row's `valid_until` and the new row's `valid_from` to the time the change took effect. If the user drops the preference, close the row and leave it at that.
+The old conversation still explains why I stopped the agent that day. It can stay in the history without turning up as an instruction every time I open the repo.
 
-The index allows only one open row per preference. If you backfill changes out of order, you'll also need to split historical intervals and check for overlaps.
+## Try it with the same prompt twice
 
-The read takes a user ID and a point in time.
+Start a fresh session with the blog running and ask the agent to preview a post. Then stop the server, open another fresh session and ask for the same preview.
 
-```sql
-SELECT fact, source
-FROM agent_memory
-WHERE user_id = $1
-  AND valid_from <= $2
-  AND (valid_until IS NULL OR valid_until > $2);
-```
+I'd expect it to use the existing server the first time and start Astro the second time. If it says the blog is already running both times, look at what it checked. Did it get a response from the blog, or did it find a note saying the server was running?
 
-Pass the current time for today's coding task. Pass the date of the review to see which preferences applied then. At the instant one row expires, its replacement takes over.
+That one line in a Markdown file changes whether the agent asks me before running a command. I'd want to know who else can edit it.
 
-Sometimes you learn about a change days after it took effect. Then “what was true on Tuesday?” and “what did the agent know on Tuesday?” can have different answers. The table above only tracks the first. A bitemporal system like [Graphiti](https://help.getzep.com/graphiti) tracks both.
-
-## Where I'd use vector search
-
-Back to Priya's review. We know whose comments to read and which PR they're on. If there are five comments, I'd give the agent all five. If we're searching months of reviews, we need a way to narrow them down.
-
-Sending the entire history costs tokens on every turn. It can also make an answer harder to find. In [Lost in the Middle](https://arxiv.org/abs/2307.03172), models often did worse when the information they needed sat in the middle of a long prompt.
-
-A keyword search works well for `#412`. It's less helpful if you search for “auth” and Priya never used that word. An embedding represents a piece of text as a vector so you can search for comments with similar meaning.
-
-![A hand-drawn pipeline: a note splits into chunks, each chunk becomes an embedding, embeddings go into a store, a query embedding pulls the nearest matches, and a reranker reorders them](../../assets/blog/how-ai-agents-remember/mem-retrieval-pipeline.png)
-
-With [pgvector](https://github.com/pgvector/pgvector), you can store an embedding alongside each comment in Postgres. Assuming you've already embedded the review comments and the question with the same model, the query looks like this.
-
-```sql
-SELECT id, body
-FROM review_comments
-WHERE repository_id = $1 AND pr_number = $2 AND author_id = $3
-ORDER BY embedding <=> $4
-LIMIT 5;
-```
-
-The filters keep the search inside Priya's comments on this PR. The `<=>` operator orders those comments by cosine distance from the question. You can combine that with keyword search for exact terms and use a reranker to read the question alongside each candidate.
-
-I'd check the shortlist before paying for a reranker. If comment 88 never made it into the five rows, the reranker won't get a chance to pick it.
-
-## Test the answer against the original comment
-
-I'd keep PR #412 around as a test case. [LongMemEval](https://arxiv.org/abs/2410.10813) tests how well assistants handle updates, reason across sessions and admit when they don't have an answer. You can try a small version of that with the examples above.
-
-- Ask about auth without naming Priya. Did comment 88 make the first five results? To calculate recall@5, divide the number of relevant comments in those five by the total number of relevant comments for the question.
-- Give the agent two plausible PRs and too little information to choose. Does it ask which one you meant?
-- Change your preference about default exports. Ask what applies today, then ask what applied last month. Check which rows the model saw each time.
-
-I'd log the time, token count and retrieved comment IDs for each run. If the agent quotes the wrong review, you can check whether it saw the right one without copying private review text into the logs.
-
-There's one more test I'd run before letting the agent save preferences automatically. Ask it to read Priya's review, then inspect what it wrote to memory. Did a suggestion she made about one PR turn into a rule for every project you work on?
-
-I'd leave automatic writes off until users can see where a saved instruction came from and undo it. I tried protecting those instructions in Claude Code and wrote up the results in [Your Coding Agent's Memory Is an Attack Surface](https://blog.carnav.in/memory-poisoning-coding-agents/).
+I [tried three ways to protect those files in Claude Code](https://blog.carnav.in/memory-poisoning-coding-agents/). In one test, Git rejected the restore and my hook reported success.

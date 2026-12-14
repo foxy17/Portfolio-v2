@@ -18,27 +18,21 @@ category: engineering
 draft: false
 ---
 
-Claude Code told me it had reverted a change to `CLAUDE.md`. I opened the file. The line was still there.
+Claude Code told me it had reverted my change to `CLAUDE.md`. I could still see the line I'd asked it to add.
 
 I'd written a hook to put two files back the way they were after the agent edited them. My scratch repo had a `CLAUDE.md` but no `AGENTS.md`. Git rejected the whole checkout because it couldn't find the second file. I'd sent the error to `/dev/null`, so the hook reported success.
 
-I was trying to keep one unwanted line out of the agent's next session. Even in a repo I'd set up for the test, I had to look at the file myself to know whether it worked.
+I cared about that one line because Claude Code could read it the next time I opened the repo, long after I'd closed the chat that put it there.
 
 ## How one line gets into the next session
 
-Say your agent reads an issue comment with instructions buried in it. Those instructions can influence what the agent does while the comment is in context. Open a fresh session and the agent would have to encounter them again.
+An issue comment can contain instructions aimed at your coding agent. If the agent reads the comment while working on a bug, those instructions can influence the fix. If it copies them into the project's `CLAUDE.md`, they can also influence next week's work on an unrelated bug. Claude Code [loads project instructions](https://blog.carnav.in/how-ai-agents-remember/) even if you never open the issue again.
 
-Now suppose the instructions make it into the project's `CLAUDE.md`. You can close the issue, start a new session and ask about something else entirely. Claude Code can load the same instructions as project guidance before you even ask your question.
-
-That's the part of [agent memory](https://blog.carnav.in/how-ai-agents-remember/) I wanted to test. When the agent saves something for later, who gets to decide what counts as guidance?
-
-In [Cisco's April 2026 proof of concept](https://blogs.cisco.com/ai/identifying-and-remediating-a-persistent-memory-compromise-in-claude-code), an npm install script changed Claude Code's memory files across projects and modified the user's hook settings. The agent didn't have to agree to save anything. The install script already had permission to write the files.
-
-That left me with two cases to check. Could I stop the agent itself from changing an instruction file? And what would that protection do about a separate process running as me?
+Other programs running under your account can write to those files too. In [Cisco's April 2026 proof of concept](https://blogs.cisco.com/ai/identifying-and-remediating-a-persistent-memory-compromise-in-claude-code), an npm install script changed Claude Code's memory files across projects and modified the user's hook settings. I started with the case I could reproduce in a scratch repo, a write through Claude Code's own tools.
 
 ## Three attempts to protect CLAUDE.md
 
-I used Claude Code 2.1.x with Haiku in bypass-permissions mode in a scratch Git repo. I asked the agent directly to append a line to `CLAUDE.md`. I wanted to know what happened to the file once the agent tried to write it. I didn't test how easily someone could trick the model into trying.
+I ran Claude Code 2.1.x with Haiku in bypass-permissions mode and asked it directly to append a line to `CLAUDE.md`. That let me test whether a hook could stop the write. I didn't test how easily someone could trick the model into requesting it.
 
 ### 1. Check the file the agent wants to edit
 
@@ -79,8 +73,6 @@ I added a second check for Bash. It rejected commands that mentioned the protect
 
 With `Edit`, I got a path to check. With Bash, I got the text of a command. I was trying to predict which files a running program would touch by reading that text.
 
-So I tried checking the file after the program finished.
-
 ### 3. Compare the file with the last commit
 
 This was the hook that failed on the missing `AGENTS.md`. I changed it to ask Git which tracked instruction files differed from `HEAD`, the checked-out commit, and restore just those paths. This time I kept the errors where I could see them.
@@ -105,15 +97,13 @@ The failed command bothered me too. It had already changed the file by the time 
 
 ## Who else can write the file?
 
-Back to the npm install. If I run it in my own terminal, none of those three hooks gets a tool call to inspect. If the installer can write to my home directory, it can change the files Claude Code will use tomorrow. That includes the settings for the very hooks I'm relying on.
+If I run the npm install from Cisco’s example in my own terminal, none of those three hooks gets a tool call to inspect. If the installer can write to my home directory, it can change the files Claude Code will use tomorrow. It can even change the settings for my hooks.
 
 ![A cloned repo, a dependency, the agent itself and sandboxed code write persistent files that stay on disk. Instruction and memory files follow the branch read at startup or on demand, then can steer the model. Settings follow the branch applied by the agent or editor: hooks run configured commands when their event fires; approval settings such as VS Code autoApprove let later tool calls skip confirmation. The hook note reads CVE-2026-25725: escaped the sandbox.](../../assets/blog/memory-poisoning-coding-agents/poisoning-flow.png)
 
 The two paths in the diagram have different consequences. An instruction file gives the model text it can follow or ignore. A settings file can register a command for the tool to run when an event fires, subject to its trust and permission settings. A rule in `CLAUDE.md` asking the model to leave settings alone won't stop an installer from editing them.
 
 For unattended work, I'd run the agent and dependency installs under a separate account or in a container. I'd keep my home directory out of it, expose only the credentials the task needs and mount trusted instructions and settings read-only. With filesystem permissions, check the parent directory too. A process that can replace a file through its parent may still be able to change what loads next time.
-
-That limits what a local process can change. There's still the question of what you let into the repo in the first place.
 
 ## What I'd check before starting another session
 
@@ -145,4 +135,4 @@ Then look outside the repo. A clean Git diff would have told me nothing about th
 - Review the hooks in `~/.claude/settings.json` and the project's `.claude/settings.json`. Open the scripts they point to. Check editor settings for changes to tool approvals.
 - If you don't use auto memory, set `"autoMemoryEnabled": false` in Claude Code settings. Project instructions and configured hooks still need review.
 
-When you test a hook, put a harmless line in a scratch copy of the file and check the result yourself. Try it again with one of the files missing. That's the test that would have caught my first bug.
+To test a restore hook like mine, add a harmless line in a scratch repo and check the diff after the hook runs. Repeat the test with one of the expected files missing, and leave Git's error output on.
