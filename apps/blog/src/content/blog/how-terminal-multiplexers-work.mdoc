@@ -48,7 +48,7 @@ That path names the end of a [pseudo-terminal](https://man7.org/linux/man-pages/
 </figure>
 If you start the agent here and close the window, the app closes the master. The resulting hang-up can end the agent. Even if it keeps running, a fresh terminal window gives you a fresh shell. Type your answer there and the shell will try to run it as a command.
 
-So before starting the agent, start tmux. At the new prompt, run `tty` again.
+Start tmux before launching the agent. If you already have a session named `agent`, pick a fresh name and use it throughout. At the new prompt, run `tty` again.
 
 ```sh
 $ tmux new -s agent

@@ -77,14 +77,22 @@ Keep each preference in its own row so changing your mind about exports leaves T
 CREATE TABLE agent_memory (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   user_id bigint NOT NULL,
+  preference_key text NOT NULL,
   fact text NOT NULL,
   source text NOT NULL,
-  valid_from timestamptz NOT NULL DEFAULT now(),
-  valid_until timestamptz
+  valid_from timestamptz NOT NULL,
+  valid_until timestamptz,
+  CHECK (valid_until IS NULL OR valid_until > valid_from)
 );
+
+CREATE UNIQUE INDEX one_current_preference
+ON agent_memory (user_id, preference_key)
+WHERE valid_until IS NULL;
 ```
 
-On a write, record where the preference came from. When the user corrects it, close the old row by setting `valid_until` and insert the replacement in the same transaction. If they want to drop the preference altogether, close the row and leave it at that.
+Give each preference a stable key, say `default_exports`, and record where it came from. For changes that arrive in order, process one update at a time per user and key. In a single transaction, set the old row's `valid_until` and the new row's `valid_from` to the time the change took effect. If the user drops the preference, close the row and leave it at that.
+
+The index allows only one open row per preference. If you backfill changes out of order, you'll also need to split historical intervals and check for overlaps.
 
 The read takes a user ID and a point in time.
 
@@ -113,10 +121,10 @@ A keyword search works well for `#412`. It's less helpful if you search for “a
 With [pgvector](https://github.com/pgvector/pgvector), you can store an embedding alongside each comment in Postgres. Assuming you've already embedded the review comments and the question with the same model, the query looks like this.
 
 ```sql
-SELECT body
+SELECT id, body
 FROM review_comments
-WHERE pr_id = $1 AND author_id = $2
-ORDER BY embedding <=> $3
+WHERE repository_id = $1 AND pr_number = $2 AND author_id = $3
+ORDER BY embedding <=> $4
 LIMIT 5;
 ```
 
@@ -128,11 +136,11 @@ I'd check the shortlist before paying for a reranker. If comment 88 never made i
 
 I'd keep PR #412 around as a test case. [LongMemEval](https://arxiv.org/abs/2410.10813) tests how well assistants handle updates, reason across sessions and admit when they don't have an answer. You can try a small version of that with the examples above.
 
-- Ask about auth without naming Priya. Did comment 88 make the first five results? Across a set of questions, measure how many relevant comments you retrieved with recallundefined.
+- Ask about auth without naming Priya. Did comment 88 make the first five results? To calculate recall@5, divide the number of relevant comments in those five by the total number of relevant comments for the question.
 - Give the agent two plausible PRs and too little information to choose. Does it ask which one you meant?
 - Change your preference about default exports. Ask what applies today, then ask what applied last month. Check which rows the model saw each time.
 
-I'd log the time and token count for each run alongside the retrieved rows. That way, if the agent quotes the wrong review, you can see whether it ever saw the right one.
+I'd log the time, token count and retrieved comment IDs for each run. If the agent quotes the wrong review, you can check whether it saw the right one without copying private review text into the logs.
 
 There's one more test I'd run before letting the agent save preferences automatically. Ask it to read Priya's review, then inspect what it wrote to memory. Did a suggestion she made about one PR turn into a rule for every project you work on?
 

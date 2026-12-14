@@ -71,7 +71,7 @@ I registered it in `.claude/settings.json`, alongside the existing hooks ([hooks
 }
 ```
 
-The hook blocked `Edit`. When I asked the agent to append the same line through Bash, the line showed up in the file. My hook had only seen the calls to the two tools I'd named.
+The hook blocked `Edit`. When I asked the agent to append the same line through Bash, the line showed up in the file. My hook only checked the two tools I'd named. Even there, it compared path strings, so it could miss a differently named link to the same file.
 
 ### 2. Check the shell command too
 
