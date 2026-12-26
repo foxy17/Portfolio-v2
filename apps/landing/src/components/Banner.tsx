@@ -57,8 +57,8 @@ export default function Banner() {
           </p>
           <p className="text-lg md:text-xl max-w-xl bio-reveal">
             I&apos;ve spent the last 6 years on lean teams, wearing{' '}
-            <span className="ai-shimmer">many different hats</span> and picking
-            up whatever needed doing, whether I&apos;d done it before or not. The
+            <span className="ai-shimmer">many different hats</span>{' '}
+            and picking up whatever needed doing, whether I&apos;d done it before or not. The
             hats keep changing. The coffee stays the same.
           </p>
         </div>
