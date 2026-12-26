@@ -1,4 +1,5 @@
 import { baseUrl } from '~/config/constants';
+import { description } from '~/data/seo';
 
 // Person + WebSite JSON-LD. The Person @id matches the one used by the blog
 // (https://carnav.in/#person) so search engines collapse both sites into a
@@ -14,6 +15,7 @@ export default function JsonLd() {
       name: 'Arnav Chauhan',
       url: baseUrl,
       jobTitle: 'Generalist Software Engineer',
+      description,
       sameAs: [
         'https://blog.carnav.in/',
         'https://github.com/foxy17',

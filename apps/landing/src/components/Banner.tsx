@@ -51,17 +51,15 @@ export default function Banner() {
             </span>
           </p>
           <p className="text-lg md:text-xl max-w-xl mb-4">
-            I work across the stack, from product surfaces to the services
-            underneath them. Problems that cross boundaries are my forte;
-            symptom and fix rarely live in the same layer.
+            I build things, break some of them, and usually find out why. My
+            favourite problems are the ones nobody on the team has solved
+            before, because I get to learn something new along the way.
           </p>
           <p className="text-lg md:text-xl max-w-xl bio-reveal">
-            Spent the last 6 years on small-to-medium teams, where I&apos;ve
-            owned features end-to-end and rotated between{' '}
-            <span className="ai-shimmer">
-              frontend, backend, and infra
-            </span>{' '}
-            as needed.
+            I&apos;ve spent the last 6 years on lean teams, wearing{' '}
+            <span className="ai-shimmer">many different hats</span> and picking
+            up whatever needed doing, whether I&apos;d done it before or not. The
+            hats keep changing. The coffee stays the same.
           </p>
         </div>
 

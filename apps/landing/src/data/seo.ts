@@ -1,8 +1,8 @@
 import { baseUrl } from '~/config/constants';
 import { Metadata } from 'next';
 
-const description =
-  'Arnav Chauhan — generalist software engineer. Forte: cross-boundary problems where symptom and fix rarely live in the same layer.';
+export const description =
+  'Arnav Chauhan, generalist software engineer. I build things, break some of them, and usually find out why.';
 
 const siteMetaDeta: Metadata = {
   metadataBase: new URL(baseUrl),
